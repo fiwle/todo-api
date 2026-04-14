@@ -1,0 +1,13 @@
+*.db
+*.db-shm
+*.db-wal
+
+/todo-api
+/todo-api.exe
+/cmd/api/api
+
+.idea/
+.vscode/
+*.swp
+
+.env
