@@ -3,7 +3,10 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/fiwle/todo-api/internal/dto"
+	"github.com/fiwle/todo-api/internal/models"
 	"github.com/fiwle/todo-api/internal/service"
 
 	"github.com/go-chi/chi/v5"
@@ -18,19 +21,8 @@ func NewTaskHandler(service *service.TaskService) *TaskHandler {
 	return &TaskHandler{service: service}
 }
 
-type CreateTaskRequest struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-}
-
-type UpdateTaskRequest struct {
-	Title       *string `json:"title"` // указатель, чтобы отличать отсутствие поля от пустой строки
-	Description *string `json:"description"`
-	Done        *bool   `json:"done"`
-}
-
 func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
-	var req CreateTaskRequest
+	var req dto.CreateTaskRequest
 	if err := render.DecodeJSON(r.Body, &req); err != nil {
 		render.Status(r, http.StatusBadRequest)
 		render.JSON(w, r, map[string]string{"error": "Invalid request body"})
@@ -45,7 +37,7 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	render.Status(r, http.StatusCreated)
-	render.JSON(w, r, task)
+	render.JSON(w, r, toTaskResponse(task))
 }
 
 func (h *TaskHandler) GetAllTasks(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +47,12 @@ func (h *TaskHandler) GetAllTasks(w http.ResponseWriter, r *http.Request) {
 		render.JSON(w, r, map[string]string{"error": "Internal server error"})
 		return
 	}
-	render.JSON(w, r, tasks)
+
+	resp := make([]dto.TaskResponse, len(tasks))
+	for i, t := range tasks {
+		resp[i] = toTaskResponse(&t)
+	}
+	render.JSON(w, r, resp)
 }
 
 func (h *TaskHandler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +71,7 @@ func (h *TaskHandler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	render.JSON(w, r, task)
+	render.JSON(w, r, toTaskResponse(task))
 }
 
 func (h *TaskHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +83,7 @@ func (h *TaskHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req UpdateTaskRequest
+	var req dto.UpdateTaskRequest
 	if err := render.DecodeJSON(r.Body, &req); err != nil {
 		render.Status(r, http.StatusBadRequest)
 		render.JSON(w, r, map[string]string{"error": "Invalid request body"})
@@ -103,18 +100,13 @@ func (h *TaskHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 
 	err = h.service.UpdateTask(id, title, desc, req.Done)
 	if err != nil {
-		if err.Error() == "task not found" { 
-			render.Status(r, http.StatusNotFound)
-			render.JSON(w, r, map[string]string{"error": "Task not found"})
-			return
-		}
-		render.Status(r, http.StatusBadRequest)
-		render.JSON(w, r, map[string]string{"error": err.Error()})
+		render.Status(r, http.StatusNotFound)
+		render.JSON(w, r, map[string]string{"error": "Task not found"})
 		return
 	}
 
 	updatedTask, _ := h.service.GetTaskByID(id)
-	render.JSON(w, r, updatedTask)
+	render.JSON(w, r, toTaskResponse(updatedTask))
 }
 
 func (h *TaskHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
@@ -135,4 +127,15 @@ func (h *TaskHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 
 	render.Status(r, http.StatusNoContent)
 	render.NoContent(w, r)
+}
+
+func toTaskResponse(t *models.Task) dto.TaskResponse {
+	return dto.TaskResponse{
+		ID:          t.ID,
+		Title:       t.Title,
+		Description: t.Description,
+		Done:        t.Done,
+		CreatedAt:   t.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:   t.UpdatedAt.Format(time.RFC3339),
+	}
 }
